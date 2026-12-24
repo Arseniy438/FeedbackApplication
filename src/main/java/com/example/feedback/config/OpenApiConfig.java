@@ -26,6 +26,6 @@ public class OpenApiConfig {
             new Info()
                 .title("Customer Feedback and Review Analyzer")
                 .version("v1")
-                .description("Phase 1: authentication and current user."));
+                .description("Phase 1: authentication and catalog."));
   }
 }

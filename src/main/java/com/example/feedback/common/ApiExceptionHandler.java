@@ -4,6 +4,9 @@ import com.example.feedback.auth.DuplicateEmailException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -114,6 +117,35 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 "DUPLICATE_RESOURCE",
                 "Email is already registered",
                 Map.of()));
+  }
+
+  @ExceptionHandler(ApiProblemException.class)
+  ResponseEntity<ApiError> problem(ApiProblemException exception, HttpServletRequest request) {
+    return ResponseEntity.status(exception.status())
+        .body(
+            errors.create(
+                request, exception.status(), exception.code(), exception.getMessage(), Map.of()));
+  }
+
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ResponseEntity<ApiError> integrity(
+      DataIntegrityViolationException exception, HttpServletRequest request) {
+    for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation
+          && violation.getConstraintName() != null
+          && Set.of("uq_categories_slug", "uq_products_sku")
+              .contains(violation.getConstraintName())) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(
+                errors.create(
+                    request,
+                    HttpStatus.CONFLICT,
+                    "DUPLICATE_RESOURCE",
+                    "Catalog identifier is already in use",
+                    Map.of()));
+      }
+    }
+    return unexpected(exception, request);
   }
 
   private ResponseEntity<Object> response(

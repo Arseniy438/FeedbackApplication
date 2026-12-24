@@ -1,7 +1,7 @@
 # Customer Feedback & Review Analyzer
 
 Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
-Текущая реализация — **Phase 1 / M1 Foundation + M2 Auth/users**, не готовый Core MVP.
+Текущая реализация — **Phase 1 / M1–M3: foundation, auth и catalog**, не готовый Core MVP.
 Канонические требования и последовательность задач: [AGENTS.md](AGENTS.md),
 [DELIVERY](docs/DELIVERY.md); фактические проверки и версии: [STATUS.md](STATUS.md).
 
@@ -18,11 +18,13 @@ Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
 - Stateless HS256 JWT; актуальный enabled user и его роль читаются из БД
   на каждом authenticated request, а не из устаревших role claims.
 - Dev-only ADMIN provisioning по явному opt-in, без встроенного пароля.
+- Категории и товары: ADMIN CRUD/deactivation, CUSTOMER read-only active catalog,
+  фильтры/поиск, стабильная сортировка и пагинация, nullable PATCH descriptions.
 - Unit/MockMvc tests и PostgreSQL Testcontainers integration tests в `clean verify`.
 - GitHub Actions workflow для сборки и тестов.
 
-Flyway применяет `V1__create_users.sql`; JPA проверяет фактическую схему users.
-Каталог, отзывы, CSV, полные demo fixtures и AI пока **не реализованы**.
+Flyway применяет V1 users и V2 catalog; JPA проверяет фактическую схему.
+Отзывы, CSV, полные demo fixtures и AI пока **не реализованы**.
 Маршруты будущих features остаются закрыты даже для authenticated ADMIN.
 Dockerfile приложения и его CI Docker build относятся к M7.
 
@@ -174,8 +176,29 @@ Remove-Variable login
 ```
 
 Для ADMIN login используйте credentials, заданные выше через окружение.
-В `examples/requests.http` register/login/me работают уже в M2; catalogue/review/
+В `examples/requests.http` register/login/me и catalog работают; review/
 CSV и Phase 2 requests — только после соответствующих задач.
+
+### M3 catalog smoke
+
+В IntelliJ HTTP Client выполните M2/M3 блоки `examples/requests.http` до
+`Create review`: admin login → create category/product → customer register/login
+→ list/detail → customer forbidden mutation → category deactivate → hidden
+customer detail → admin inactive list → category reactivate. Используйте
+синтетические demo credentials в приватном environment file и новые slug/SKU.
+Swagger в dev также показывает доступные catalogue operations и параметры.
+
+Каталог пуст до явного создания данных (M3 не включает seed). Деактивация
+категории не переписывает product.active: администратор видит оба флага товара,
+CUSTOMER — только effectively active товары. Повторный DELETE существующего
+ID возвращает 204; строки и связи в БД сохраняются. PATCH описаний различает
+omitted и explicit null. Неизвестные/read-only поля и неверные JSON scalar types
+отклоняются; актуальные ограничения, фильтры и права — в API.md.
+
+Дополнительные проверки M3 в `clean verify`: чистая установка и upgrade V1→V2
+с сохранением users/checksum, SQL constraints/FK, параллельные unique writes и
+PATCH, активность родителей/товаров, literal `%`/`_`/backslash search,
+metadata/tie-breakers/invalid queries и отсутствие N+1 при выдаче товаров.
 
 JWT содержит UUID subject без email/пароля/роли. Подпись, HS256, issuer, audience,
 expiry, UUID subject проверяются; TTL фиксирован, см. ARCHITECTURE.
@@ -189,6 +212,7 @@ HTTPS, rate limiting login и deployment пока вне проверенног�
 SQL constraint logging отключён для Hibernate SqlExceptionHelper, поскольку
 ошибки PostgreSQL могут содержать email/строку данных; API возвращает safe code.
 
-Git инициализирован пользователем, но коммитов/remote пока нет; индекс агентом
-не менялся. CI workflow локально проверен эквивалентной командой, не на GitHub.
+Репозиторий на ветке `dev`, baseline `983ec83`, upstream `origin/dev`.
+Индекс/коммиты агентом не менялись. CI workflow локально проверен эквивалентной
+командой; удалённый workflow в рамках этой задачи не запускался.
 Точный локальный результат и известные предупреждения — в [STATUS](STATUS.md).

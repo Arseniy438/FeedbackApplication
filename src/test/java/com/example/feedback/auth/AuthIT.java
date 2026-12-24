@@ -259,7 +259,7 @@ class AuthIT {
   @Test
   void migrationIsValidAndDefaultConfigurationDoesNotEnableDemoOrSwagger() throws Exception {
     flyway.validate();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
     assertThat(flyway.migrate().migrationsExecuted).isZero();
     assertThat(jdbc.queryForObject("select count(*) from users", Integer.class)).isZero();
     assertError(http.getForEntity("/v3/api-docs", String.class), 401, "AUTHENTICATION_FAILED");

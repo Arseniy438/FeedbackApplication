@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.feedback.auth.AuthService;
 import com.example.feedback.auth.DatabaseJwtAuthenticationConverter;
+import com.example.feedback.catalog.CatalogService;
 import com.example.feedback.common.ApiErrorWriter;
 import com.example.feedback.common.CorrelationIdFilter;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ class SecurityConfigTest {
   @MockitoBean AuthService auth;
   @MockitoBean DatabaseJwtAuthenticationConverter authenticationConverter;
   @MockitoBean JwtDecoder decoder;
+  @MockitoBean CatalogService catalog;
 
   @Test
   void businessRoutesAreClosedWithoutRedirectOrSession() throws Exception {

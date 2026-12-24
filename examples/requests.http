@@ -1,0 +1,203 @@
+# IntelliJ HTTP Client examples.
+# Setup admin credentials from dev bootstrap and set demoAdminEmail/demoAdminPassword
+# in a private environment file (gitignored); never commit real credentials.
+# Run requests sequentially. Use a fresh customerEmail/category slug/SKU for repeated runs.
+# M3 supports auth + catalog. Stop before review requests until M4-M6.
+# Skip PHASE 2 requests until Phase 2 is implemented and AI_ENABLED=true (stub or explicit real provider).
+@baseUrl = http://localhost:8080/api/v1
+@customerEmail = customer-demo-01@example.test
+
+### Admin login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{demoAdminEmail}}","password":"{{demoAdminPassword}}"}
+
+> {%
+  client.test("admin login", function () { client.assert(response.status === 200); });
+  client.global.set("adminToken", response.body.accessToken);
+%}
+
+### Create category as ADMIN
+POST {{baseUrl}}/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"name":"Electronics","slug":"electronics-demo-01","description":"Demo category"}
+
+> {%
+  client.test("category created", function () { client.assert(response.status === 201); });
+  client.global.set("categoryId", response.body.id);
+%}
+
+### Create product as ADMIN
+POST {{baseUrl}}/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"categoryId":"{{categoryId}}","sku":"PHONE-DEMO-01","name":"Smartphone X"}
+
+> {%
+  client.test("product created", function () { client.assert(response.status === 201); });
+  client.global.set("productId", response.body.id);
+%}
+
+### Register customer
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"{{customerEmail}}","password":"SyntheticDemoOnly-42!","displayName":"Demo Customer"}
+
+### Customer login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{customerEmail}}","password":"SyntheticDemoOnly-42!"}
+
+> {%
+  client.test("customer login", function () { client.assert(response.status === 200); });
+  client.global.set("customerToken", response.body.accessToken);
+%}
+
+### Current customer (M2)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{customerToken}}
+
+> {%
+  client.test("current customer", function () {
+    client.assert(response.status === 200);
+    client.assert(response.body.role === "CUSTOMER");
+  });
+%}
+
+### List catalog as CUSTOMER (M3)
+GET {{baseUrl}}/products?categoryId={{categoryId}}&active=true&search=Smartphone&sort=name,asc&page=0&size=10
+Authorization: Bearer {{customerToken}}
+
+> {%
+  client.test("active filtered catalog", function () {
+    client.assert(response.status === 200);
+    client.assert(response.body.content.some(p => p.id === client.global.get("productId")));
+  });
+%}
+
+### Product detail as CUSTOMER (M3)
+GET {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{customerToken}}
+
+### Clear description as ADMIN (M3)
+PATCH {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"description":null}
+
+> {%
+  client.test("nullable description", function () {
+    client.assert(response.status === 200);
+    client.assert(response.body.description === null);
+  });
+%}
+
+### CUSTOMER cannot mutate catalog (M3)
+PATCH {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{"name":"Forbidden edit"}
+
+> {%
+  client.test("catalog mutation forbidden", function () { client.assert(response.status === 403); });
+%}
+
+### Deactivate category as ADMIN (M3)
+DELETE {{baseUrl}}/categories/{{categoryId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+  client.test("category deactivated", function () { client.assert(response.status === 204); });
+%}
+
+### CUSTOMER cannot see effectively inactive product (M3)
+GET {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{customerToken}}
+
+> {%
+  client.test("inactive product hidden", function () { client.assert(response.status === 404); });
+%}
+
+### ADMIN can list effectively inactive products (M3)
+GET {{baseUrl}}/products?categoryId={{categoryId}}&active=false
+Authorization: Bearer {{adminToken}}
+
+> {%
+  client.test("inherited inactivity", function () {
+    client.assert(response.status === 200);
+    const product = response.body.content.find(p => p.id === client.global.get("productId"));
+    client.assert(product && product.active === true && product.effectiveActive === false);
+  });
+%}
+
+### Reactivate category as ADMIN before further examples (M3)
+PATCH {{baseUrl}}/categories/{{categoryId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"active":true}
+
+> {%
+  client.test("category reactivated", function () { client.assert(response.status === 200); });
+%}
+
+### M4 onwards - create review as CUSTOMER (not implemented in M3)
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{"productId":"{{productId}}","rating":2,"title":"Battery issues","content":"Battery drains too quickly."}
+
+> {%
+  client.test("review created", function () { client.assert(response.status === 201); });
+  client.global.set("reviewId", response.body.id);
+%}
+
+### Search with combined filters, page and sort
+GET {{baseUrl}}/reviews?productId={{productId}}&categoryId={{categoryId}}&ratingFrom=1&ratingTo=2&page=0&size=20&sort=createdAt,desc
+Authorization: Bearer {{customerToken}}
+
+### Admin export same filter (without page/size)
+GET {{baseUrl}}/reviews/export?productId={{productId}}&categoryId={{categoryId}}&ratingFrom=1&ratingTo=2&sort=createdAt,desc
+Authorization: Bearer {{adminToken}}
+Accept: text/csv
+
+### Customer cannot export
+GET {{baseUrl}}/reviews/export
+Authorization: Bearer {{customerToken}}
+
+> {%
+  client.test("forbidden", function () { client.assert(response.status === 403); });
+%}
+
+### PHASE 2 ONLY - get current sentiment status (poll after job completes)
+GET {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{adminToken}}
+
+### PHASE 2 ONLY - Generate summary, rolling last 30 days
+POST {{baseUrl}}/ai/summaries
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"productId":"{{productId}}"}
+
+> {%
+  client.test("summary created", function () { client.assert(response.status === 201); });
+  client.global.set("summaryId", response.body.id);
+%}
+
+### PHASE 2 ONLY - summary snapshot
+GET {{baseUrl}}/ai/summaries/{{summaryId}}
+Authorization: Bearer {{adminToken}}
+
+### Cleanup as review owner (run after AI demo)
+DELETE {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{customerToken}}

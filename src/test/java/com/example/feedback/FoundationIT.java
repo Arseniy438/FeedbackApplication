@@ -2,6 +2,7 @@ package com.example.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,17 +26,18 @@ class FoundationIT {
   @Autowired TestRestTemplate http;
   @Autowired Flyway flyway;
   @Autowired JdbcTemplate jdbc;
+  @Autowired ObjectMapper json;
 
   @Test
-  void cleanDatabaseStartsAndUsersMigrationCanRunRepeatedly() {
+  void cleanDatabaseStartsAndCatalogMigrationsCanRunRepeatedly() {
     flyway.validate();
-    assertThat(flyway.info().all()).hasSize(1);
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+    assertThat(flyway.info().all()).hasSize(2);
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
     assertThat(flyway.migrate().migrationsExecuted).isZero();
     assertThat(
             jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'public'", String.class))
-        .containsExactlyInAnyOrder("flyway_schema_history", "users");
+        .containsExactlyInAnyOrder("flyway_schema_history", "users", "categories", "products");
     assertThat(jdbc.queryForObject("show timezone", String.class)).isEqualTo("UTC");
   }
 
@@ -49,13 +51,25 @@ class FoundationIT {
   }
 
   @Test
-  void devOpenApiAndSwaggerAreServedWithoutFutureBusinessEndpoints() {
+  void devOpenApiAndSwaggerAreServedWithoutFutureBusinessEndpoints() throws Exception {
     var docs = http.getForEntity("/v3/api-docs", String.class);
     assertThat(docs.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(docs.getBody())
         .contains("Customer Feedback and Review Analyzer")
         .contains("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/me", "bearerAuth")
+        .contains("/api/v1/categories", "/api/v1/products")
         .doesNotContain("/api/v1/reviews", "/api/v1/ai");
+    var document = json.readTree(docs.getBody());
+    assertThat(document.at("/paths/~1api~1v1~1categories/get/parameters").findValuesAsText("name"))
+        .containsExactlyInAnyOrder("active", "search", "page", "size", "sort");
+    assertThat(document.at("/paths/~1api~1v1~1products/get/parameters").findValuesAsText("name"))
+        .containsExactlyInAnyOrder("categoryId", "active", "search", "page", "size", "sort");
+    var categoryPatch = document.at("/components/schemas/CategoryPatchRequest/properties");
+    assertThat(categoryPatch.propertyStream().map(java.util.Map.Entry::getKey).toList())
+        .containsExactlyInAnyOrder("name", "slug", "description", "active");
+    var productPatch = document.at("/components/schemas/ProductPatchRequest/properties");
+    assertThat(productPatch.propertyStream().map(java.util.Map.Entry::getKey).toList())
+        .containsExactlyInAnyOrder("categoryId", "sku", "name", "description", "active");
     var swagger = http.getForEntity("/swagger-ui/index.html", String.class);
     assertThat(swagger.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(swagger.getBody()).contains("Swagger UI");

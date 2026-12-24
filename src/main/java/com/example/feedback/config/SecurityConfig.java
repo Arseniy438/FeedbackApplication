@@ -71,7 +71,20 @@ public class SecurityConfig {
                   .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login")
                   .permitAll()
                   .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
-                  .hasAnyRole("CUSTOMER", "ADMIN");
+                  .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers(
+                      HttpMethod.GET,
+                      "/api/v1/categories",
+                      "/api/v1/categories/*",
+                      "/api/v1/products",
+                      "/api/v1/products/*")
+                  .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers(HttpMethod.POST, "/api/v1/categories", "/api/v1/products")
+                  .hasRole("ADMIN")
+                  .requestMatchers(HttpMethod.PATCH, "/api/v1/categories/*", "/api/v1/products/*")
+                  .hasRole("ADMIN")
+                  .requestMatchers(HttpMethod.DELETE, "/api/v1/categories/*", "/api/v1/products/*")
+                  .hasRole("ADMIN");
               if (environment.acceptsProfiles(Profiles.of("dev & !prod"))) {
                 authorize
                     .requestMatchers(
