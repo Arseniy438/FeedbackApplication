@@ -1,6 +1,7 @@
 package com.example.feedback.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.feedback.auth.TokenService;
 import com.example.feedback.user.UserService;
@@ -63,6 +64,7 @@ class ReviewQueryIT {
   @Autowired PasswordEncoder passwords;
   @Autowired TokenService tokens;
   @Autowired ReviewService service;
+  @Autowired ReviewExportQuery exportQuery;
   @Autowired ReviewRepository reviews;
   @Autowired EntityManagerFactory entityManagerFactory;
   private String hash;
@@ -585,7 +587,7 @@ class ReviewQueryIT {
   }
 
   @Test
-  void authenticationDtoShapeAndClosedExportAreUnchanged() throws Exception {
+  void authenticationDtoShapeAndExportAuthorizationAreCurrent() throws Exception {
     assertError(query(Map.of("rating", "2"), null), 401, "AUTHENTICATION_FAILED");
     JsonNode result = page(Map.of("rating", "2"), customerToken);
     assertThat(result.get("content").get(0).size()).isEqualTo(11);
@@ -593,10 +595,11 @@ class ReviewQueryIT {
         .doesNotContain("userId", "email", "password", "version", "sentiment", "analysisStatus");
     jdbc.update("update users set enabled=false where id=?", readerId);
     assertError(query(Map.of("rating", "2"), customerToken), 401, "AUTHENTICATION_FAILED");
-    assertError(
-        exchange(URI.create(http.getRootUri() + "/api/v1/reviews/export?rating=2"), adminToken),
-        403,
-        "ACCESS_DENIED");
+    assertThat(
+            exchange(URI.create(http.getRootUri() + "/api/v1/reviews/export?rating=2"), adminToken)
+                .getStatusCode()
+                .value())
+        .isEqualTo(200);
   }
 
   private void product(UUID id, UUID category, String name) {
@@ -607,6 +610,218 @@ class ReviewQueryIT {
         "SKU-" + id.toString().substring(24),
         name);
     names.put(id, name);
+  }
+
+  @Test
+  void csvExportsWholeMatchingSetWithExactlyTheListOrderAndFields() throws Exception {
+    for (String sort :
+        List.of(
+            "createdAt,desc",
+            "createdAt,asc",
+            "updatedAt,desc",
+            "rating,asc",
+            "rating,desc",
+            "productName,asc",
+            "productName,desc")) {
+      Map<String, String> filters =
+          Map.of(
+              "categoryId",
+              CATEGORY_A.toString(),
+              "ratingFrom",
+              "1",
+              "ratingTo",
+              "3",
+              "dateFrom",
+              "2026-12-24",
+              "dateTo",
+              "2026-12-24",
+              "searchText",
+              "  BaTtErY ",
+              "sort",
+              sort);
+      JsonNode list = page(filters, adminToken);
+      var response = export(filters, adminToken);
+      assertThat(response.getStatusCode().value()).as(response.getBody()).isEqualTo(200);
+      assertThat(response.getHeaders().getContentType().toString())
+          .isEqualTo("text/csv;charset=UTF-8");
+      assertThat(response.getHeaders().getFirst("Content-Disposition"))
+          .isEqualTo("attachment; filename=\"reviews.csv\"");
+      assertThat(response.getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
+      try (var parser = csv(response.getBody())) {
+        assertThat(parser.getHeaderNames())
+            .containsExactly(
+                "id",
+                "productId",
+                "productName",
+                "categoryId",
+                "categoryName",
+                "rating",
+                "title",
+                "content",
+                "authorName",
+                "createdAt",
+                "updatedAt");
+        var records = parser.getRecords();
+        assertThat(records).hasSize(4);
+        assertThat(records.stream().map(record -> record.get("id")))
+            .containsExactlyElementsOf(ids(list));
+        for (int index = 0; index < records.size(); index++) {
+          for (String field : parser.getHeaderNames()) {
+            JsonNode value = list.get("content").get(index).get(field);
+            assertThat(records.get(index).get(field))
+                .isEqualTo(value.isNull() ? "" : value.asText());
+          }
+        }
+      }
+    }
+    assertThat(export(Map.of("productId", UUID.randomUUID().toString()), adminToken).getBody())
+        .isEqualTo(
+            "id,productId,productName,categoryId,categoryName,rating,title,content,authorName,createdAt,updatedAt\r\n");
+  }
+
+  @Test
+  void csvPreservesUnicodeAndRawDatabaseTextWhileNeutralizingEveryTextColumn() throws Exception {
+    jdbc.update("update products set name='  =Product',active=false where id=?", PRODUCT_A);
+    jdbc.update("update categories set name='@Category',active=false where id=?", CATEGORY_A);
+    jdbc.update(
+        "update users set display_name='+Author' where id=(select user_id from reviews where id=?)",
+        start.id());
+    String content = " \t=中文,\"quote\"\r\nnext line 😀";
+    jdbc.update("update reviews set title='-Title',content=? where id=?", content, start.id());
+    try (var parser =
+        csv(
+            export(Map.of("productId", PRODUCT_A.toString(), "searchText", "中文"), adminToken)
+                .getBody())) {
+      var record = parser.getRecords().getFirst();
+      assertThat(record.get("productName")).isEqualTo("'  =Product");
+      assertThat(record.get("categoryName")).isEqualTo("'@Category");
+      assertThat(record.get("authorName")).isEqualTo("'+Author");
+      assertThat(record.get("title")).isEqualTo("'-Title");
+      assertThat(record.get("content")).isEqualTo("'" + content);
+    }
+    assertThat(
+            jdbc.queryForObject("select content from reviews where id=?", String.class, start.id()))
+        .isEqualTo(content);
+  }
+
+  @Test
+  void csvLimitIsInclusiveAndExcessReturnsJsonBeforeAttachmentHeaders() throws Exception {
+    jdbc.update("delete from reviews");
+    jdbc.update(
+        """
+        insert into users(id,email,password_hash,display_name,role,enabled,created_at,updated_at)
+        select md5('csv-user-'||g)::uuid,'csv-'||g||'@example.test',?,'Bulk author','CUSTOMER',true,now(),now()
+        from generate_series(1,5001) g
+        """,
+        hash);
+    jdbc.update(
+        """
+        insert into reviews(id,user_id,product_id,rating,title,content,created_at,updated_at,deleted_at,version)
+        select md5('csv-review-'||g)::uuid,md5('csv-user-'||g)::uuid,?,2,null,'Synthetic bulk text',
+        '2026-12-24T12:00:00Z'::timestamptz,'2026-12-24T12:00:00Z'::timestamptz,
+        case when g=5001 then now() else null end,0 from generate_series(1,5001) g
+        """,
+        PRODUCT_A);
+    try (var parser = csv(export(Map.of(), adminToken).getBody())) {
+      assertThat(parser.getRecords()).hasSize(5000);
+    }
+    jdbc.update("update reviews set deleted_at=null");
+    var excess = export(Map.of(), adminToken);
+    assertError(excess, 422, "EXPORT_LIMIT_EXCEEDED");
+    assertThat(excess.getHeaders().getFirst("Content-Disposition")).isNull();
+    assertThat(
+            excess
+                .getHeaders()
+                .getContentType()
+                .isCompatibleWith(org.springframework.http.MediaType.APPLICATION_JSON))
+        .isTrue();
+    try (var parser = csv(export(Map.of("rating", "1"), adminToken).getBody())) {
+      assertThat(parser.getRecords()).isEmpty();
+    }
+    assertError(export(Map.of("page", "0"), adminToken), 400, "INVALID_FILTER");
+  }
+
+  @Test
+  void csvQueryRequiresAdminEvenWhenCalledOutsideHttp() {
+    assertThatThrownBy(
+            () ->
+                exportQuery.fetch(
+                    ReviewFilter.fromQuery(new LinkedMultiValueMap<>()),
+                    ReviewSort.parse(null),
+                    users.requireEnabled(readerId)))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
+  void csvUsesOneSelectAndReturnsDetachedDtos() {
+    var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    statistics.setStatisticsEnabled(true);
+    var admin =
+        users.requireEnabled(
+            jdbc.queryForObject(
+                "select id from users where email='admin@example.test'", UUID.class));
+    statistics.clear();
+    try {
+      var result =
+          exportQuery.fetch(
+              ReviewFilter.fromQuery(new LinkedMultiValueMap<>()), ReviewSort.parse(null), admin);
+      assertThat(result).hasSize(7);
+      assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+      assertThat(
+              org.springframework.transaction.support.TransactionSynchronizationManager
+                  .isActualTransactionActive())
+          .isFalse();
+      assertThat(result).extracting(ReviewResponse::productName).doesNotContainNull();
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
+  }
+
+  @Test
+  void csvRejectsBadQueriesAndHonorsCurrentDatabaseRoleAndEnabledState() throws Exception {
+    assertError(export(Map.of(), null), 401, "AUTHENTICATION_FAILED");
+    assertError(export(Map.of(), customerToken), 403, "ACCESS_DENIED");
+    for (Map<String, String> invalid :
+        List.of(
+            Map.of("page", "0"),
+            Map.of("size", "20"),
+            Map.of("sort", "id,asc"),
+            Map.of("rating", "2", "ratingTo", "3"),
+            Map.of("dateFrom", "2026-02-30"),
+            Map.of("sentiment", "NEGATIVE"),
+            Map.of("analysisStatus", "COMPLETED"))) {
+      var response = export(invalid, adminToken);
+      assertError(response, 400, "INVALID_FILTER");
+      assertThat(response.getHeaders().getFirst("Content-Disposition")).isNull();
+    }
+    assertError(
+        exchange(
+            URI.create(
+                http.getRootUri() + "/api/v1/reviews/export?sort=rating,asc&sort=rating,asc"),
+            adminToken),
+        400,
+        "INVALID_FILTER");
+    jdbc.update("update users set role='CUSTOMER' where email='admin@example.test'");
+    assertError(export(Map.of(), adminToken), 403, "ACCESS_DENIED");
+    jdbc.update("update users set role='ADMIN' where id=?", readerId);
+    assertThat(export(Map.of(), customerToken).getStatusCode().value()).isEqualTo(200);
+    jdbc.update("update users set enabled=false where id=?", readerId);
+    assertError(export(Map.of(), customerToken), 401, "AUTHENTICATION_FAILED");
+  }
+
+  private ResponseEntity<String> export(Map<String, String> filters, String token) {
+    var builder = UriComponentsBuilder.fromUriString(http.getRootUri() + "/api/v1/reviews/export");
+    filters.forEach((key, value) -> builder.queryParam(key, "{" + key + "}"));
+    return exchange(builder.encode().buildAndExpand(filters).toUri(), token);
+  }
+
+  private org.apache.commons.csv.CSVParser csv(String body) throws java.io.IOException {
+    return org.apache.commons.csv.CSVFormat.RFC4180
+        .builder()
+        .setHeader()
+        .setSkipHeaderRecord(true)
+        .get()
+        .parse(new java.io.StringReader(body));
   }
 
   private Row row(

@@ -27,6 +27,6 @@ public class OpenApiConfig {
                 .title("Customer Feedback and Review Analyzer")
                 .version("v1")
                 .description(
-                    "Phase 1: authentication, catalog, review CRUD and filtered review queries."));
+                    "Phase 1: authentication, catalog, review CRUD, filtered queries and ADMIN CSV export."));
   }
 }

@@ -72,6 +72,8 @@ public class SecurityConfig {
                   .permitAll()
                   .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                   .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers(HttpMethod.GET, "/api/v1/reviews/export")
+                  .hasRole("ADMIN")
                   .requestMatchers("/api/v1/reviews/export")
                   .denyAll()
                   .requestMatchers(HttpMethod.GET, "/api/v1/reviews", "/api/v1/reviews/*")

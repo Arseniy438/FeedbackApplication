@@ -60,8 +60,28 @@ class FoundationIT {
         .contains("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/me", "bearerAuth")
         .contains("/api/v1/categories", "/api/v1/products")
         .contains("/api/v1/reviews")
-        .doesNotContain("/api/v1/reviews/export", "/api/v1/ai", "analysisStatus", "sentiment");
+        .contains("/api/v1/reviews/export")
+        .doesNotContain("/api/v1/ai", "analysisStatus", "sentiment");
     var document = json.readTree(docs.getBody());
+    assertThat(
+            document
+                .at("/paths/~1api~1v1~1reviews~1export/get/parameters")
+                .findValuesAsText("name"))
+        .containsExactlyInAnyOrder(
+            "productId",
+            "categoryId",
+            "rating",
+            "ratingFrom",
+            "ratingTo",
+            "dateFrom",
+            "dateTo",
+            "searchText",
+            "sort");
+    assertThat(
+            document
+                .at("/paths/~1api~1v1~1reviews~1export/get/responses/200/content/text~1csv")
+                .isMissingNode())
+        .isFalse();
     assertThat(document.at("/paths/~1api~1v1~1categories/get/parameters").findValuesAsText("name"))
         .containsExactlyInAnyOrder("active", "search", "page", "size", "sort");
     assertThat(document.at("/paths/~1api~1v1~1products/get/parameters").findValuesAsText("name"))

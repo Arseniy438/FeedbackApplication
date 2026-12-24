@@ -22,7 +22,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest
-@Import({SecurityConfig.class, ApplicationConfig.class, ApiErrorWriter.class})
+@Import({
+  SecurityConfig.class,
+  ApplicationConfig.class,
+  ApiErrorWriter.class,
+  com.example.feedback.csv.ReviewCsvWriter.class
+})
 class SecurityConfigTest {
   @Autowired MockMvc mvc;
   @MockitoBean AuthService auth;
@@ -30,6 +35,7 @@ class SecurityConfigTest {
   @MockitoBean JwtDecoder decoder;
   @MockitoBean CatalogService catalog;
   @MockitoBean ReviewService reviews;
+  @MockitoBean com.example.feedback.review.ReviewExportQuery exportQuery;
 
   @Test
   void businessRoutesAreClosedWithoutRedirectOrSession() throws Exception {
@@ -46,7 +52,7 @@ class SecurityConfigTest {
 
   @Test
   void authenticatedPrincipalCannotBypassFoundationDenyAll() throws Exception {
-    mvc.perform(get("/api/v1/reviews/export").with(user("synthetic").roles("ADMIN")))
+    mvc.perform(get("/api/v1/reviews/export").with(user("synthetic").roles("CUSTOMER")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
   }

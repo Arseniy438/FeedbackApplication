@@ -627,9 +627,9 @@ class ReviewIT {
   }
 
   @Test
-  void csvAndPhaseTwoRoutesRemainClosed() throws Exception {
+  void csvRequiresAdminAndPhaseTwoRoutesRemainClosed() throws Exception {
+    assertError(request(HttpMethod.GET, "/reviews/export", null, ownerToken), 403, "ACCESS_DENIED");
     for (String token : List.of(ownerToken, adminToken)) {
-      assertError(request(HttpMethod.GET, "/reviews/export", null, token), 403, "ACCESS_DENIED");
       assertError(
           request(
               HttpMethod.POST,

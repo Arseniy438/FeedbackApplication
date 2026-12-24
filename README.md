@@ -1,7 +1,7 @@
 # Customer Feedback & Review Analyzer
 
 Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
-Текущая реализация — **Phase 1 / M1–M5: foundation, auth, catalog, review CRUD и query**, не готовый Core MVP.
+Текущая реализация — **Phase 1 / M1–M6: foundation, auth, catalog, reviews, query и CSV**, не готовый Core MVP.
 Канонические требования и последовательность задач: [AGENTS.md](AGENTS.md),
 [DELIVERY](docs/DELIVERY.md); фактические проверки и версии: [STATUS.md](STATUS.md).
 
@@ -26,7 +26,7 @@ Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
 - GitHub Actions workflow для сборки и тестов.
 
 Flyway применяет V1 users, V2 catalog и V3 reviews; JPA проверяет фактическую схему.
-CSV (M6), полные demo fixtures и AI пока **не реализованы**.
+Полные demo fixtures, Docker image приложения (M7) и AI пока **не реализованы**.
 Маршруты будущих features остаются закрыты даже для authenticated ADMIN.
 Dockerfile приложения и его CI Docker build относятся к M7.
 
@@ -179,7 +179,7 @@ Remove-Variable login
 
 Для ADMIN login используйте credentials, заданные выше через окружение.
 В `examples/requests.http` register/login/me, catalog и review CRUD работают;
-review filters работают; CSV и Phase 2 requests — только после соответствующих задач.
+review filters и CSV работают; Phase 2 requests — только после соответствующих задач.
 
 ### M3 catalog smoke
 
@@ -228,13 +228,32 @@ create → read/list → owner PATCH с очисткой title → второй 
   проверяются до SQL; ограничения описаны в API.md.
 - Конкурентный duplicate и optimistic conflict — 409. JPA version не включён в
   HTTP DTO и не является клиентским ETag/If-Match протоколом.
-- Export и Phase 2 routes пока закрыты даже для ADMIN.
+- Export доступен только ADMIN; Phase 2 routes пока закрыты даже для ADMIN.
 
 M4 tests дополнительно проверяют V2→V3 upgrade с сохранением старых данных и
 checksums, конкурентный partial unique index, реальные JPA version conflicts,
 невозможность stale update восстановить удалённую запись, безопасный 409 envelope,
 ownership, массовое присваивание, soft-delete exclusions и fetch plan без N+1.
 Полный MVP smoke с фильтрами и CSV пока не выполнен и не заявляется.
+
+### CSV export (M6)
+
+`GET /api/v1/reviews/export` — только ADMIN, те же фильтры и sort, что у списка,
+но **без page/size** (они возвращают 400). Экспортируется весь совпавший набор
+живых отзывов, не текущая страница. Максимум 5000 строк; при превышении — JSON
+422 EXPORT_LIMIT_EXCEEDED до отправки CSV, сузьте фильтры. Нет результатов —
+CSV только с заголовком. Примеры: `examples/requests.http`.
+
+Файл `reviews.csv`: UTF-8 **без BOM**, comma delimiter, RFC 4180 quoting,
+CRLF между записями, nullable title — пустая ячейка. Unicode и переносы внутри
+полей сохраняются. В spreadsheet используйте импорт UTF-8 с comma delimiter.
+Опасные начала текстовых ячеек (`= + - @`, tab/CR/LF, включая whitespace-prefix)
+нейтрализуются ведущим апострофом до CSV escaping. Это намеренное отличие CSV
+от исходного текста; данные в БД не меняются. Заголовки и порядок полей — API.md.
+
+Запрос получает максимум 5001 строку одним SELECT без отдельного count и N+1;
+после проверки лимита read transaction закрывается, CSV записывается из DTO.
+Приложение не удерживает DB-транзакцию при медленной передаче файла.
 
 JWT содержит UUID subject без email/пароля/роли. Подпись, HS256, issuer, audience,
 expiry, UUID subject проверяются; TTL фиксирован, см. ARCHITECTURE.
@@ -248,7 +267,7 @@ HTTPS, rate limiting login и deployment пока вне проверенног�
 SQL constraint logging отключён для Hibernate SqlExceptionHelper, поскольку
 ошибки PostgreSQL могут содержать email/строку данных; API возвращает safe code.
 
-Репозиторий на ветке `dev`, baseline `0b6b7bc`, upstream `origin/dev`.
+Репозиторий на ветке `dev`, baseline `00618b6`, upstream `origin/dev`.
 Индекс/коммиты агентом не менялись. CI workflow локально проверен эквивалентной
 командой; удалённый workflow в рамках этой задачи не запускался.
 Точный локальный результат и известные предупреждения — в [STATUS](STATUS.md).

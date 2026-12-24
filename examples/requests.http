@@ -2,7 +2,7 @@
 # Setup admin credentials from dev bootstrap and set demoAdminEmail/demoAdminPassword
 # in a private environment file (gitignored); never commit real credentials.
 # Run requests sequentially. Use a fresh customerEmail/category slug/SKU for repeated runs.
-# M5 supports auth + catalog + review CRUD and queries. Stop before M6 export.
+# M6 supports auth + catalog + review CRUD, queries and CSV. Phase 2 is not implemented.
 # Skip PHASE 2 requests until Phase 2 is implemented and AI_ENABLED=true (stub or explicit real provider).
 @baseUrl = http://localhost:8080/api/v1
 @customerEmail = customer-demo-01@example.test
@@ -278,7 +278,7 @@ Content-Type: application/json
 GET {{baseUrl}}/reviews?productId={{productId}}&categoryId={{categoryId}}&ratingFrom=1&ratingTo=2&page=0&size=20&sort=createdAt,desc
 Authorization: Bearer {{customerToken}}
 
-### M6 ONLY - Admin export same filter (without page/size)
+### Admin CSV export same filter (M6, no page/size, at most 5000 rows)
 GET {{baseUrl}}/reviews/export?productId={{productId}}&categoryId={{categoryId}}&ratingFrom=1&ratingTo=2&sort=createdAt,desc
 Authorization: Bearer {{adminToken}}
 Accept: text/csv
