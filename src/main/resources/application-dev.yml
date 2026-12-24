@@ -1,0 +1,8 @@
+app:
+  demo:
+    seed-enabled: ${DEMO_SEED_ENABLED:false}
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

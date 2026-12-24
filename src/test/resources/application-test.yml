@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    # Replaced by @ServiceConnection; never a fallback database.
+    url: jdbc:postgresql://localhost:1/not-configured
+    username: not-configured
+    password: not-configured
+app:
+  jwt:
+    # Public synthetic test key, not a credential for any deployed environment.
+    secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+    issuer: feedback-test
+    audience: feedback-test-api
