@@ -90,7 +90,18 @@ class FoundationIT {
             "createdAt",
             "updatedAt");
     assertThat(document.at("/paths/~1api~1v1~1reviews/get/parameters").findValuesAsText("name"))
-        .containsExactlyInAnyOrder("page", "size");
+        .containsExactlyInAnyOrder(
+            "productId",
+            "categoryId",
+            "rating",
+            "ratingFrom",
+            "ratingTo",
+            "dateFrom",
+            "dateTo",
+            "searchText",
+            "sort",
+            "page",
+            "size");
     var swagger = http.getForEntity("/swagger-ui/index.html", String.class);
     assertThat(swagger.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(swagger.getBody()).contains("Swagger UI");

@@ -1,7 +1,7 @@
 # Customer Feedback & Review Analyzer
 
 Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
-Текущая реализация — **Phase 1 / M1–M4: foundation, auth, catalog и review CRUD**, не готовый Core MVP.
+Текущая реализация — **Phase 1 / M1–M5: foundation, auth, catalog, review CRUD и query**, не готовый Core MVP.
 Канонические требования и последовательность задач: [AGENTS.md](AGENTS.md),
 [DELIVERY](docs/DELIVERY.md); фактические проверки и версии: [STATUS.md](STATUS.md).
 
@@ -26,7 +26,7 @@ Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
 - GitHub Actions workflow для сборки и тестов.
 
 Flyway применяет V1 users, V2 catalog и V3 reviews; JPA проверяет фактическую схему.
-Review filters/custom sort (M5), CSV (M6), полные demo fixtures и AI пока **не реализованы**.
+CSV (M6), полные demo fixtures и AI пока **не реализованы**.
 Маршруты будущих features остаются закрыты даже для authenticated ADMIN.
 Dockerfile приложения и его CI Docker build относятся к M7.
 
@@ -179,7 +179,7 @@ Remove-Variable login
 
 Для ADMIN login используйте credentials, заданные выше через окружение.
 В `examples/requests.http` register/login/me, catalog и review CRUD работают;
-review filters, CSV и Phase 2 requests — только после соответствующих задач.
+review filters работают; CSV и Phase 2 requests — только после соответствующих задач.
 
 ### M3 catalog smoke
 
@@ -212,9 +212,11 @@ create → read/list → owner PATCH с очисткой title → второй 
 
 Ограничения текущего slice:
 
-- `GET /api/v1/reviews` пока принимает **только page/size** с фиксированным
-  default order из API.md. Фильтры и custom sort из полного канонического
-  контракта остаются M5 и сейчас возвращают 400 INVALID_FILTER, а не игнорируются.
+- `GET /api/v1/reviews` поддерживает фильтры product/category, exact rating или
+  inclusive rating range, inclusive календарные UTC-даты и literal substring
+  search в title OR content. Группы сочетаются AND. Сортировки и page/size —
+  по API.md; id tie-breaker имеет то же направление. Неизвестные, повторные
+  и невалидные параметры возвращают 400 INVALID_FILTER.
 - При неактивном товаре или его категории новый отзыв не создаётся (422).
   Уже существующий отзыв остаётся читаемым и доступным для разрешённого PATCH/
   DELETE. В ответе — актуальные имена товара/категории и display name автора.
@@ -246,7 +248,7 @@ HTTPS, rate limiting login и deployment пока вне проверенног�
 SQL constraint logging отключён для Hibernate SqlExceptionHelper, поскольку
 ошибки PostgreSQL могут содержать email/строку данных; API возвращает safe code.
 
-Репозиторий на ветке `dev`, baseline `55050ef`, upstream `origin/dev`.
+Репозиторий на ветке `dev`, baseline `0b6b7bc`, upstream `origin/dev`.
 Индекс/коммиты агентом не менялись. CI workflow локально проверен эквивалентной
 командой; удалённый workflow в рамках этой задачи не запускался.
 Точный локальный результат и известные предупреждения — в [STATUS](STATUS.md).

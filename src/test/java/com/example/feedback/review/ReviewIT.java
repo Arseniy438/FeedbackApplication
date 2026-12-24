@@ -615,13 +615,13 @@ class ReviewIT {
         "page=0&page=1",
         "size=1&size=2",
         "productId=unimplemented",
-        "rating=2",
-        "sort=createdAt,asc",
-        "searchText=unimplemented",
-        "dateFrom=2026-12-01",
+        "rating=6",
+        "sort=invalid,asc",
+        "analysisStatus=COMPLETED",
+        "dateFrom=2026-02-30",
         "sentiment=NEGATIVE"
       })
-  void invalidOrFutureQueryParametersAreExplicitlyRejectedDuringM4(String query) throws Exception {
+  void invalidAndPhaseTwoQueryParametersAreRejected(String query) throws Exception {
     assertError(
         request(HttpMethod.GET, "/reviews?" + query, null, ownerToken), 400, "INVALID_FILTER");
   }
@@ -668,7 +668,7 @@ class ReviewIT {
     statistics.setStatisticsEnabled(true);
     statistics.clear();
     try {
-      var page = service.list(ReviewPageQuery.parse(parameters));
+      var page = service.list(ReviewListQuery.parse(parameters));
       assertThat(page.content()).hasSize(5);
       assertThat(page.content())
           .extracting(ReviewResponse::authorName)

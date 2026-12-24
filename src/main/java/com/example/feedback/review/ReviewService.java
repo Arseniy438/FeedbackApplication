@@ -53,11 +53,12 @@ public class ReviewService {
   }
 
   @Transactional(readOnly = true)
-  public PageResponse<ReviewResponse> list(ReviewPageQuery query) {
+  public PageResponse<ReviewResponse> list(ReviewListQuery query) {
+    var specification = ReviewSpecifications.matching(query.filter());
     var page =
         query.pageable().getOffset() > Integer.MAX_VALUE
-            ? new PageImpl<Review>(List.of(), query.pageable(), reviews.countByDeletedAtIsNull())
-            : reviews.findAllByDeletedAtIsNull(query.pageable());
+            ? new PageImpl<Review>(List.of(), query.pageable(), reviews.count(specification))
+            : reviews.findAll(specification, query.pageable());
     return PageResponse.from(page.map(ReviewResponse::from));
   }
 

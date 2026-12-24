@@ -49,8 +49,51 @@ public class ReviewController {
   @GetMapping
   @Operation(
       description =
-          "M4: page/size with fixed createdAt DESC, id DESC order. Filters and custom sort are delivered in M5.")
+          "Live reviews. Filter groups combine with AND; title/content search uses OR. Calendar dates are inclusive UTC days.")
   @Parameters({
+    @Parameter(
+        name = "productId",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "string", format = "uuid")),
+    @Parameter(
+        name = "categoryId",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "string", format = "uuid")),
+    @Parameter(
+        name = "rating",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "integer", minimum = "1", maximum = "5"),
+        description = "Exact rating; cannot combine with ratingFrom/ratingTo."),
+    @Parameter(
+        name = "ratingFrom",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "integer", minimum = "1", maximum = "5")),
+    @Parameter(
+        name = "ratingTo",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "integer", minimum = "1", maximum = "5")),
+    @Parameter(
+        name = "dateFrom",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "string", format = "date"),
+        description = "YYYY-MM-DD, UTC start of this day inclusive."),
+    @Parameter(
+        name = "dateTo",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "string", format = "date"),
+        description = "YYYY-MM-DD, includes the whole UTC day."),
+    @Parameter(
+        name = "searchText",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "string", maxLength = 200),
+        description =
+            "Trimmed literal case-insensitive substring in title OR content; blank ignored."),
+    @Parameter(
+        name = "sort",
+        in = ParameterIn.QUERY,
+        schema = @Schema(type = "string", defaultValue = "createdAt,desc"),
+        description =
+            "One createdAt/updatedAt/rating/productName,asc|desc parameter plus same-direction id tie-breaker."),
     @Parameter(
         name = "page",
         in = ParameterIn.QUERY,
@@ -62,7 +105,7 @@ public class ReviewController {
   })
   PageResponse<ReviewResponse> list(
       @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
-    return reviews.list(ReviewPageQuery.parse(parameters));
+    return reviews.list(ReviewListQuery.parse(parameters));
   }
 
   @PatchMapping("/{id}")
