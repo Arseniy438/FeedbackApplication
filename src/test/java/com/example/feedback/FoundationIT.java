@@ -31,13 +31,14 @@ class FoundationIT {
   @Test
   void cleanDatabaseStartsAndCatalogMigrationsCanRunRepeatedly() {
     flyway.validate();
-    assertThat(flyway.info().all()).hasSize(2);
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
+    assertThat(flyway.info().all()).hasSize(3);
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
     assertThat(flyway.migrate().migrationsExecuted).isZero();
     assertThat(
             jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'public'", String.class))
-        .containsExactlyInAnyOrder("flyway_schema_history", "users", "categories", "products");
+        .containsExactlyInAnyOrder(
+            "flyway_schema_history", "users", "categories", "products", "reviews");
     assertThat(jdbc.queryForObject("show timezone", String.class)).isEqualTo("UTC");
   }
 
@@ -58,7 +59,8 @@ class FoundationIT {
         .contains("Customer Feedback and Review Analyzer")
         .contains("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/me", "bearerAuth")
         .contains("/api/v1/categories", "/api/v1/products")
-        .doesNotContain("/api/v1/reviews", "/api/v1/ai");
+        .contains("/api/v1/reviews")
+        .doesNotContain("/api/v1/reviews/export", "/api/v1/ai", "analysisStatus", "sentiment");
     var document = json.readTree(docs.getBody());
     assertThat(document.at("/paths/~1api~1v1~1categories/get/parameters").findValuesAsText("name"))
         .containsExactlyInAnyOrder("active", "search", "page", "size", "sort");
@@ -70,6 +72,25 @@ class FoundationIT {
     var productPatch = document.at("/components/schemas/ProductPatchRequest/properties");
     assertThat(productPatch.propertyStream().map(java.util.Map.Entry::getKey).toList())
         .containsExactlyInAnyOrder("categoryId", "sku", "name", "description", "active");
+    var reviewPatch = document.at("/components/schemas/ReviewPatchRequest/properties");
+    assertThat(reviewPatch.propertyStream().map(java.util.Map.Entry::getKey).toList())
+        .containsExactlyInAnyOrder("rating", "title", "content");
+    var reviewResponse = document.at("/components/schemas/ReviewResponse/properties");
+    assertThat(reviewResponse.propertyStream().map(java.util.Map.Entry::getKey).toList())
+        .containsExactlyInAnyOrder(
+            "id",
+            "productId",
+            "productName",
+            "categoryId",
+            "categoryName",
+            "rating",
+            "title",
+            "content",
+            "authorName",
+            "createdAt",
+            "updatedAt");
+    assertThat(document.at("/paths/~1api~1v1~1reviews/get/parameters").findValuesAsText("name"))
+        .containsExactlyInAnyOrder("page", "size");
     var swagger = http.getForEntity("/swagger-ui/index.html", String.class);
     assertThat(swagger.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(swagger.getBody()).contains("Swagger UI");

@@ -72,6 +72,16 @@ public class SecurityConfig {
                   .permitAll()
                   .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                   .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers("/api/v1/reviews/export")
+                  .denyAll()
+                  .requestMatchers(HttpMethod.GET, "/api/v1/reviews", "/api/v1/reviews/*")
+                  .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers(HttpMethod.POST, "/api/v1/reviews")
+                  .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers(HttpMethod.PATCH, "/api/v1/reviews/*")
+                  .hasAnyRole("CUSTOMER", "ADMIN")
+                  .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/*")
+                  .hasAnyRole("CUSTOMER", "ADMIN")
                   .requestMatchers(
                       HttpMethod.GET,
                       "/api/v1/categories",

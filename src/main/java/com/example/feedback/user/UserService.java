@@ -30,12 +30,21 @@ public class UserService {
 
   @Transactional(readOnly = true)
   public CurrentUser requireEnabled(UUID id) {
+    return CurrentUser.from(enabledAccount(id));
+  }
+
+  @Transactional(readOnly = true)
+  public AppUser requireEnabledAccount(UUID id) {
+    return enabledAccount(id);
+  }
+
+  private AppUser enabledAccount(UUID id) {
     AppUser user =
         users
             .findById(id)
             .filter(AppUser::isEnabled)
             .orElseThrow(() -> new BadCredentialsException("Authentication failed"));
-    return CurrentUser.from(user);
+    return user;
   }
 
   @Transactional

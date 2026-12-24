@@ -12,6 +12,7 @@ import com.example.feedback.auth.DatabaseJwtAuthenticationConverter;
 import com.example.feedback.catalog.CatalogService;
 import com.example.feedback.common.ApiErrorWriter;
 import com.example.feedback.common.CorrelationIdFilter;
+import com.example.feedback.review.ReviewService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -28,6 +29,7 @@ class SecurityConfigTest {
   @MockitoBean DatabaseJwtAuthenticationConverter authenticationConverter;
   @MockitoBean JwtDecoder decoder;
   @MockitoBean CatalogService catalog;
+  @MockitoBean ReviewService reviews;
 
   @Test
   void businessRoutesAreClosedWithoutRedirectOrSession() throws Exception {
@@ -44,7 +46,7 @@ class SecurityConfigTest {
 
   @Test
   void authenticatedPrincipalCannotBypassFoundationDenyAll() throws Exception {
-    mvc.perform(get("/api/v1/reviews").with(user("synthetic").roles("ADMIN")))
+    mvc.perform(get("/api/v1/reviews/export").with(user("synthetic").roles("ADMIN")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
   }

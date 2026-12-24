@@ -40,9 +40,9 @@ class CatalogMigrationIT {
         Flyway.configure()
             .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
             .load();
-    assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+    assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
     latest.validate();
-    assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("2");
+    assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("3");
     assertThat(
             jdbc.queryForObject("select display_name from users where id = ?", String.class, user))
         .isEqualTo("Existing User");
@@ -53,7 +53,8 @@ class CatalogMigrationIT {
     assertThat(
             jdbc.queryForList(
                 "select tablename from pg_tables where schemaname='public'", String.class))
-        .containsExactlyInAnyOrder("flyway_schema_history", "users", "categories", "products");
+        .containsExactlyInAnyOrder(
+            "flyway_schema_history", "users", "categories", "products", "reviews");
     assertThat(latest.migrate().migrationsExecuted).isZero();
   }
 }

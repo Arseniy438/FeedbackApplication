@@ -1,12 +1,14 @@
 package com.example.feedback.common;
 
 import com.example.feedback.auth.DuplicateEmailException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -132,6 +134,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
       DataIntegrityViolationException exception, HttpServletRequest request) {
     for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
       if (cause instanceof ConstraintViolationException violation
+          && "uq_reviews_user_product_active".equals(violation.getConstraintName())) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(
+                errors.create(
+                    request,
+                    HttpStatus.CONFLICT,
+                    "DUPLICATE_RESOURCE",
+                    "An active review for this product already exists",
+                    Map.of()));
+      }
+      if (cause instanceof ConstraintViolationException violation
           && violation.getConstraintName() != null
           && Set.of("uq_categories_slug", "uq_products_sku")
               .contains(violation.getConstraintName())) {
@@ -146,6 +159,18 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
       }
     }
     return unexpected(exception, request);
+  }
+
+  @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
+  ResponseEntity<ApiError> concurrentModification(Exception exception, HttpServletRequest request) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            errors.create(
+                request,
+                HttpStatus.CONFLICT,
+                "CONCURRENT_MODIFICATION",
+                "Resource was modified concurrently",
+                Map.of()));
   }
 
   private ResponseEntity<Object> response(

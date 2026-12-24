@@ -227,7 +227,8 @@ class AuthIT {
     HttpHeaders headers = new HttpHeaders();
     headers.setBearerAuth(token);
     assertError(
-        http.exchange("/api/v1/reviews", HttpMethod.GET, new HttpEntity<>(headers), String.class),
+        http.exchange(
+            "/api/v1/reviews/export", HttpMethod.GET, new HttpEntity<>(headers), String.class),
         403,
         "ACCESS_DENIED");
   }
@@ -259,7 +260,7 @@ class AuthIT {
   @Test
   void migrationIsValidAndDefaultConfigurationDoesNotEnableDemoOrSwagger() throws Exception {
     flyway.validate();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
     assertThat(flyway.migrate().migrationsExecuted).isZero();
     assertThat(jdbc.queryForObject("select count(*) from users", Integer.class)).isZero();
     assertError(http.getForEntity("/v3/api-docs", String.class), 401, "AUTHENTICATION_FAILED");

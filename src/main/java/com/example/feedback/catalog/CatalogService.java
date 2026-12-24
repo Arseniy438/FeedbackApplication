@@ -16,6 +16,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -201,6 +202,21 @@ public class CatalogService {
         .findForUpdate(id)
         .orElseThrow(() -> ApiProblemException.notFound("Product not found"))
         .deactivate(now());
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Product requireReviewableProduct(UUID id) {
+    Product product =
+        products
+            .findForReview(id)
+            .orElseThrow(() -> ApiProblemException.notFound("Product not found"));
+    Category category = categoryForProduct(product.getCategory().getId());
+    requireActiveCategory(category);
+    if (!product.isActive()) {
+      throw new ApiProblemException(
+          HttpStatus.UNPROCESSABLE_ENTITY, "INACTIVE_PRODUCT", "An active product is required");
+    }
+    return product;
   }
 
   private Category categoryForProduct(UUID id) {

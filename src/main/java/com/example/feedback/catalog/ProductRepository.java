@@ -26,4 +26,8 @@ interface ProductRepository
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select p from Product p where p.id = :id")
   Optional<Product> findForUpdate(@Param("id") UUID id);
+
+  @Lock(LockModeType.PESSIMISTIC_READ)
+  @Query("select p from Product p where p.id = :id")
+  Optional<Product> findForReview(@Param("id") UUID id);
 }

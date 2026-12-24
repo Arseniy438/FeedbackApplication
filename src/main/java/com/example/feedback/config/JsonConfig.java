@@ -30,6 +30,14 @@ public class JsonConfig {
                     .coercionConfigFor(LogicalType.Boolean)
                     .setCoercion(shape, CoercionAction.Fail);
               }
+              for (CoercionInputShape shape :
+                  new CoercionInputShape[] {
+                    CoercionInputShape.Float, CoercionInputShape.String, CoercionInputShape.Boolean
+                  }) {
+                mapper
+                    .coercionConfigFor(LogicalType.Integer)
+                    .setCoercion(shape, CoercionAction.Fail);
+              }
             });
   }
 }

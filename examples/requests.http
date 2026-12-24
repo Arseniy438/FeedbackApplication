@@ -2,10 +2,11 @@
 # Setup admin credentials from dev bootstrap and set demoAdminEmail/demoAdminPassword
 # in a private environment file (gitignored); never commit real credentials.
 # Run requests sequentially. Use a fresh customerEmail/category slug/SKU for repeated runs.
-# M3 supports auth + catalog. Stop before review requests until M4-M6.
+# M4 supports auth + catalog + review CRUD. Stop before M5 filters / M6 export.
 # Skip PHASE 2 requests until Phase 2 is implemented and AI_ENABLED=true (stub or explicit real provider).
 @baseUrl = http://localhost:8080/api/v1
 @customerEmail = customer-demo-01@example.test
+@otherCustomerEmail = other-demo-01@example.test
 
 ### Admin login
 POST {{baseUrl}}/auth/login
@@ -149,7 +150,7 @@ Content-Type: application/json
   client.test("category reactivated", function () { client.assert(response.status === 200); });
 %}
 
-### M4 onwards - create review as CUSTOMER (not implemented in M3)
+### Create review as CUSTOMER (M4)
 POST {{baseUrl}}/reviews
 Authorization: Bearer {{customerToken}}
 Content-Type: application/json
@@ -161,11 +162,123 @@ Content-Type: application/json
   client.global.set("reviewId", response.body.id);
 %}
 
-### Search with combined filters, page and sort
+### Read review as CUSTOMER (M4)
+GET {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{customerToken}}
+
+### List live reviews, fixed newest-first order (M4)
+GET {{baseUrl}}/reviews?page=0&size=20
+Authorization: Bearer {{customerToken}}
+
+> {%
+  client.test("live review list", function () {
+    client.assert(response.status === 200);
+    client.assert(response.body.content.some(r => r.id === client.global.get("reviewId")));
+  });
+%}
+
+### Owner PATCH clears title but preserves omitted content (M4)
+PATCH {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{"rating":3,"title":null}
+
+> {%
+  client.test("partial review update", function () {
+    client.assert(response.status === 200);
+    client.assert(response.body.rating === 3 && response.body.title === null);
+    client.assert(response.body.content === "Battery drains too quickly.");
+  });
+%}
+
+### Register another CUSTOMER for ownership checks (M4)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"{{otherCustomerEmail}}","password":"SyntheticDemoOnly-42!","displayName":"Other Demo Customer"}
+
+### Other CUSTOMER login (M4)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{otherCustomerEmail}}","password":"SyntheticDemoOnly-42!"}
+
+> {%
+  client.test("other customer login", function () { client.assert(response.status === 200); });
+  client.global.set("otherToken", response.body.accessToken);
+%}
+
+### Other CUSTOMER cannot PATCH the review (M4)
+PATCH {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{otherToken}}
+Content-Type: application/json
+
+{"rating":5}
+
+> {%
+  client.test("other owner forbidden", function () { client.assert(response.status === 403); });
+%}
+
+### Other CUSTOMER cannot DELETE the review (M4)
+DELETE {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{otherToken}}
+
+> {%
+  client.test("other delete forbidden", function () { client.assert(response.status === 403); });
+%}
+
+### ADMIN can moderate without changing author (M4)
+PATCH {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"rating":4}
+
+> {%
+  client.test("admin moderation", function () {
+    client.assert(response.status === 200);
+    client.assert(response.body.authorName === "Demo Customer");
+  });
+%}
+
+### Owner soft delete (M4)
+DELETE {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{customerToken}}
+
+> {%
+  client.test("soft delete", function () { client.assert(response.status === 204); });
+  client.global.set("deletedReviewId", client.global.get("reviewId"));
+%}
+
+### Deleted review is hidden even from ADMIN (M4)
+GET {{baseUrl}}/reviews/{{deletedReviewId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+  client.test("deleted review hidden", function () { client.assert(response.status === 404); });
+%}
+
+### Recreate after soft delete, keep its ID for later phases (M4)
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{"productId":"{{productId}}","rating":2,"title":"Battery issues","content":"Battery drains too quickly."}
+
+> {%
+  client.test("review recreated", function () {
+    client.assert(response.status === 201);
+    client.assert(response.body.id !== client.global.get("deletedReviewId"));
+  });
+  client.global.set("reviewId", response.body.id);
+%}
+
+### M5 ONLY - Search with combined filters, page and sort (not implemented in M4)
 GET {{baseUrl}}/reviews?productId={{productId}}&categoryId={{categoryId}}&ratingFrom=1&ratingTo=2&page=0&size=20&sort=createdAt,desc
 Authorization: Bearer {{customerToken}}
 
-### Admin export same filter (without page/size)
+### M6 ONLY - Admin export same filter (without page/size)
 GET {{baseUrl}}/reviews/export?productId={{productId}}&categoryId={{categoryId}}&ratingFrom=1&ratingTo=2&sort=createdAt,desc
 Authorization: Bearer {{adminToken}}
 Accept: text/csv

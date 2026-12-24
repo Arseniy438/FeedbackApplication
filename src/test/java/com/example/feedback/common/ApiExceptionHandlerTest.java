@@ -99,6 +99,20 @@ class ApiExceptionHandlerTest {
         .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
   }
 
+  @Test
+  void bothOptimisticLockExceptionTypesAreSanitized409() throws Exception {
+    for (String path : new String[] {"/probe/spring-conflict", "/probe/jpa-conflict"}) {
+      var result =
+          mvc.perform(get(path))
+              .andExpect(status().isConflict())
+              .andExpect(jsonPath("$.code").value("CONCURRENT_MODIFICATION"))
+              .andExpect(jsonPath("$.fieldErrors").isEmpty())
+              .andReturn();
+      assertThat(result.getResponse().getContentAsString())
+          .doesNotContain("sensitive-value", "OptimisticLock", "java.lang");
+    }
+  }
+
   @RestController
   static class ProbeController {
     @PostMapping("/probe")
@@ -109,6 +123,17 @@ class ApiExceptionHandlerTest {
     @GetMapping("/probe/failure")
     void fail() {
       throw new IllegalStateException("sensitive-value");
+    }
+
+    @GetMapping("/probe/spring-conflict")
+    void springConflict() {
+      throw new org.springframework.orm.ObjectOptimisticLockingFailureException(
+          String.class, "sensitive-value");
+    }
+
+    @GetMapping("/probe/jpa-conflict")
+    void jpaConflict() {
+      throw new jakarta.persistence.OptimisticLockException("sensitive-value");
     }
   }
 
