@@ -2,7 +2,9 @@
 # Setup admin credentials from dev bootstrap and set demoAdminEmail/demoAdminPassword
 # in a private environment file (gitignored); never commit real credentials.
 # Run requests sequentially. Use a fresh customerEmail/category slug/SKU for repeated runs.
-# M6 supports auth + catalog + review CRUD, queries and CSV. Phase 2 is not implemented.
+# M7 Core MVP supports auth, catalog, reviews, queries, CSV and opt-in Docker demo.
+# Optional deterministic seed read-only examples: examples/demo.http.
+# Phase 2 is not implemented.
 # Skip PHASE 2 requests until Phase 2 is implemented and AI_ENABLED=true (stub or explicit real provider).
 @baseUrl = http://localhost:8080/api/v1
 @customerEmail = customer-demo-01@example.test

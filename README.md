@@ -1,7 +1,7 @@
 # Customer Feedback & Review Analyzer
 
 Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
-Текущая реализация — **Phase 1 / M1–M6: foundation, auth, catalog, reviews, query и CSV**, не готовый Core MVP.
+Текущая реализация — **Phase 1 / M1–M7: Core MVP** — auth, catalog, reviews, query, CSV и Docker demo.
 Канонические требования и последовательность задач: [AGENTS.md](AGENTS.md),
 [DELIVERY](docs/DELIVERY.md); фактические проверки и версии: [STATUS.md](STATUS.md).
 
@@ -23,22 +23,78 @@ Single-tenant B2B portfolio application: Java 21, Spring Boot, PostgreSQL.
 - Отзывы: create/read/PATCH/soft delete, owner/ADMIN-права, один активный отзыв
   пользователя на товар, optimistic locking и базовый paged list без N+1.
 - Unit/MockMvc tests и PostgreSQL Testcontainers integration tests в `clean verify`.
-- GitHub Actions workflow для сборки и тестов.
+- GitHub Actions workflow для тестов и Docker build без публикации.
+- Non-root Java 21 Docker image, app + PostgreSQL Compose, opt-in demo fixtures.
 
 Flyway применяет V1 users, V2 catalog и V3 reviews; JPA проверяет фактическую схему.
-Полные demo fixtures, Docker image приложения (M7) и AI пока **не реализованы**.
+AI и пользовательский UI **не реализованы**; Phase 2 требует отдельного согласования.
 Маршруты будущих features остаются закрыты даже для authenticated ADMIN.
-Dockerfile приложения и его CI Docker build относятся к M7.
 
 ## Требования
 
-- JDK **21** (не JRE); `JAVA_HOME` должен указывать на него.
+- Для Maven/IDE: JDK **21** (не JRE); `JAVA_HOME` должен указывать на него.
+  Для полностью контейнерного запуска локальная Java не нужна.
 - Docker Engine / Docker Desktop с Linux containers, Compose v2.
-- Свободные `localhost:5432` и `localhost:8080`.
+- Свободные DB/app порты; генератор ниже выбирает `55432` и `8080`.
 - Доступ к Maven Central и Docker Hub для первого запуска.
 - Отдельный Maven не нужен. Wrapper загружает Maven с проверкой SHA-256.
 
-## Запуск (PowerShell)
+## Быстрый запуск всего приложения в Docker (PowerShell)
+
+Из корня проекта при работающем Docker Desktop:
+
+```powershell
+# Создаёт .env со случайными локальными секретами; существующий файл не заменяет.
+.\scripts\New-DevEnv.ps1
+docker compose up --build -d --wait
+docker compose ps
+```
+
+Если Windows блокирует запуск доверенных локальных `.ps1`, можно выполнить
+только нужный скрипт в отдельном процессе без изменения machine/user policy:
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\New-DevEnv.ps1`
+(аналогично для `Smoke-CoreMvp.ps1`). Сначала просмотрите скрипт; не меняйте
+ExecutionPolicy глобально ради запуска проекта.
+
+Swagger — http://localhost:8080/swagger-ui/index.html,
+health — http://localhost:8080/actuator/health. Для `APP_PORT` не 8080 измените URL.
+Compose читает `.env` и **сам передаёт** нужные переменные Java-контейнеру.
+Внутри Docker JDBC использует `postgres:5432`; `DB_URL` из `.env` нужен только
+для запуска приложения на хосте. Пароль DB должен соответствовать сохранённому
+volume: изменение `.env` не меняет пароль уже созданной БД.
+
+Если `.env` уже есть, не перезаписывайте его: добавьте параметры из `.env.example`.
+Для demo задайте `APP_PROFILE=dev`, `DEMO_SEED_ENABLED=true`, валидные
+`DEMO_ADMIN_PASSWORD` и `DEMO_CUSTOMER_PASSWORD`. Или скопируйте `.env.example`
+в новый `.env` и замените **все** secret placeholders вручную.
+Не публикуйте `.env`/вывод `docker compose config` с секретами.
+Переменные текущего терминала имеют приоритет над `.env`.
+Если приложение уже запущено из IDE/Maven на том же порте, остановите только
+его или выберите другой `APP_PORT`; чужие процессы/БД останавливать не нужно.
+
+Секреты генератор не печатает: используйте значения из своего локального `.env`.
+Login ADMIN — `DEMO_ADMIN_EMAIL`; demo customers перечислены ниже.
+Для проверки полного API-сценария:
+
+```powershell
+.\scripts\Smoke-CoreMvp.ps1
+# При другом порте: -BaseUrl http://localhost:18080
+```
+
+Smoke читает только admin credentials из `.env`/окружения, не выводит токены,
+создаёт новые synthetic accounts/catalog/reviews с уникальными именами;
+свои отзывы удаляет логически, свою категорию деактивирует. Seed и чужие записи
+не изменяет. Нужны действующие ADMIN credentials и доступный API.
+
+Остановка **всего стека**: `docker compose down`. Данные сохраняются в volume.
+**Не добавляйте `-v`/`--volumes`**, если хотите их сохранить.
+Логи для диагностики: `docker compose logs --tail 100 app`.
+В контейнере runtime JRE, UID/GID 10001, read-only root filesystem и tmpfs `/tmp`;
+healthcheck ждёт доступности БД через API. Нет bind-mount исходников/секретов
+или Docker socket. Docker build использует Maven Wrapper; тесты с PostgreSQL
+запускаются отдельно в CI, а не внутри image build.
+
+## Запуск Java на хосте / из IDE (PowerShell)
 
 ```powershell
 # Укажите путь к своему установленному JDK 21.
@@ -133,7 +189,7 @@ integration tests **падают**, а не молча пропускаются.
 транзакций. Duplicate email, в том числе конкурентный, — 409.
 Неверные credentials/отключённый пользователь — одинаковый 401.
 
-### Optional dev administrator
+### Optional dev demo fixtures
 
 До запуска Java в том же PowerShell:
 
@@ -142,6 +198,8 @@ $env:DEMO_SEED_ENABLED = 'true'
 $env:DEMO_ADMIN_EMAIL = 'admin-demo@example.test'
 $secureAdmin = Read-Host 'Synthetic demo admin password' -AsSecureString
 $env:DEMO_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $secureAdmin).Password
+$secureCustomer = Read-Host 'Synthetic demo customer password' -AsSecureString
+$env:DEMO_CUSTOMER_PASSWORD = [System.Net.NetworkCredential]::new('', $secureCustomer).Password
 ```
 
 Bootstrap работает **только** с профилем `dev` без `prod` и явным
@@ -152,7 +210,26 @@ CUSTOMER, выберите другой synthetic email; bootstrap не явля
 изменения ролей или сброса паролей. Смена demo email в той же БД требует
 отдельного согласованного provisioning, поскольку UUID фиксирован.
 В prod bootstrap не загружается даже при наличии demo variables.
-Полный seed каталога/отзывов остаётся задачей M7.
+При opt-in теперь требуются **оба** demo passwords. Password policy —
+ARCHITECTURE/API. Генератор `New-DevEnv.ps1` создаёт подходящие случайные значения.
+
+На чистой БД дополнительно создаются:
+
+| Fixtures | IDs / login |
+|---|---|
+| 3 CUSTOMER | `demo-customer-1@example.test` … `demo-customer-3@example.test`; один `DEMO_CUSTOMER_PASSWORD` |
+| Customer UUIDs | `10000000-0000-0000-0000-000000000101` … `103` |
+| 2 categories | `20000000-0000-0000-0000-000000000001` … `002` |
+| 3 products | `30000000-0000-0000-0000-000000000001` … `003`; SKU `DEMO-SKU-1` … `3` |
+| 9 reviews | `40000000-0000-0000-0000-000000000001` … `009` |
+
+Все данные синтетические; разные рейтинги, nullable title, Unicode/переносы,
+даты 1–45 дней до первого seed. Это не реальные отзывы и не AI-результаты.
+Пароли хешируются BCrypt вне DB-транзакций. Seed идемпотентен по фиксированным
+IDs и уникальным ключам: restart не обновляет даты, passwords, тексты, роли,
+active/enabled и не восстанавливает soft-deleted отзывы. Конфликтующие
+email/slug/SKU пропускаются; зависимые fixtures могут отсутствовать.
+Не используйте seed как reset данных или provisioning для production.
 
 ### M2 HTTP smoke (PowerShell)
 
@@ -234,7 +311,8 @@ M4 tests дополнительно проверяют V2→V3 upgrade с сох
 checksums, конкурентный partial unique index, реальные JPA version conflicts,
 невозможность stale update восстановить удалённую запись, безопасный 409 envelope,
 ownership, массовое присваивание, soft-delete exclusions и fetch plan без N+1.
-Полный MVP smoke с фильтрами и CSV пока не выполнен и не заявляется.
+Полный сценарий M7 проверяется `scripts/Smoke-CoreMvp.ps1`; фактические результаты —
+в STATUS.md.
 
 ### CSV export (M6)
 
@@ -267,7 +345,7 @@ HTTPS, rate limiting login и deployment пока вне проверенног�
 SQL constraint logging отключён для Hibernate SqlExceptionHelper, поскольку
 ошибки PostgreSQL могут содержать email/строку данных; API возвращает safe code.
 
-Репозиторий на ветке `dev`, baseline `00618b6`, upstream `origin/dev`.
+Репозиторий на ветке `dev`, baseline `cd3dd21`, upstream `origin/dev`.
 Индекс/коммиты агентом не менялись. CI workflow локально проверен эквивалентной
 командой; удалённый workflow в рамках этой задачи не запускался.
 Точный локальный результат и известные предупреждения — в [STATUS](STATUS.md).

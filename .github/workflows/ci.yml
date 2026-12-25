@@ -18,4 +18,5 @@ jobs:
         run: |
           chmod +x mvnw
           ./mvnw --batch-mode --no-transfer-progress clean verify
-      # App Dockerfile and its CI build are delivered in M7, not Foundation.
+      - name: Build non-root application image (no push)
+        run: docker build --tag feedback:ci .

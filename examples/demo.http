@@ -1,0 +1,35 @@
+# Requires dev profile, DEMO_SEED_ENABLED=true and configured demo passwords.
+# Use local environment variables/private HTTP client environment, not committed secrets.
+# Run the full CRUD workflow separately in requests.http or scripts/Smoke-CoreMvp.ps1.
+@baseUrl = http://localhost:8080/api/v1
+@productId = 30000000-0000-0000-0000-000000000001
+
+### Log in as a seeded CUSTOMER (provide demoCustomerPassword locally)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"demo-customer-1@example.test","password":"{{demoCustomerPassword}}"}
+
+> {%
+  client.test("seed customer login", function () { client.assert(response.status === 200); });
+  client.global.set("demoCustomerToken", response.body.accessToken);
+%}
+
+### Reviews for the seeded smartphone with rating range and literal text search
+GET {{baseUrl}}/reviews?productId={{productId}}&ratingFrom=1&ratingTo=2&searchText=battery&sort=createdAt,desc&page=0&size=20
+Authorization: Bearer {{demoCustomerToken}}
+
+### ADMIN login (provide demoAdminEmail and demoAdminPassword locally)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{demoAdminEmail}}","password":"{{demoAdminPassword}}"}
+
+> {%
+  client.test("seed admin login", function () { client.assert(response.status === 200); });
+  client.global.set("demoAdminToken", response.body.accessToken);
+%}
+
+### ADMIN exports the same matching set, not a page
+GET {{baseUrl}}/reviews/export?productId={{productId}}&ratingFrom=1&ratingTo=2&searchText=battery&sort=createdAt,desc
+Authorization: Bearer {{demoAdminToken}}

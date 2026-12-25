@@ -1,0 +1,8 @@
+# Allowlist: never send .env, Git metadata, IDE files, logs or local build outputs.
+**
+!pom.xml
+!mvnw
+!.mvn/
+!.mvn/**
+!src/
+!src/**
